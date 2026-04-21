@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>강의실 자리 배치도</title>
+    <style>
+        body {
+            font-family: 'Malgun Gothic', sans-serif;
+            background-color: #f8f9fa;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px;
+            margin: 0;
+        }
+
+        .guide-text {
+            margin-bottom: 20px;
+            color: #555;
+            font-size: 15px;
+            text-align: center;
+            background-color: #e3f2fd;
+            padding: 10px 20px;
+            border-radius: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+
+        /* 메인 컨테이너 */
+        .room-container {
+            position: relative;
+            background: white;
+            padding: 80px 60px 80px 60px; 
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        /* 좌석 구역들을 가로로 배치하는 래퍼 */
+        .sections-wrapper {
+            display: flex;
+            gap: 40px;
+            align-items: flex-start;
+        }
+
+        .section {
+            display: grid;
+            gap: 5px;
+        }
+
+        .section-left {
+            grid-template-columns: repeat(2, 60px);
+            grid-template-rows: repeat(4, 35px);
+        }
+
+        .section-center {
+            grid-template-columns: repeat(3, 60px);
+            grid-template-rows: repeat(5, 35px);
+        }
+
+        .section-right {
+            grid-template-columns: repeat(2, 60px);
+            grid-template-rows: repeat(5, 35px);
+        }
+
+        .seat {
+            background-color: #fff9c4; 
+            border: 1.5px solid #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 13px;
+            cursor: grab;
+            user-select: none;
+            transition: transform 0.1s, background-color 0.2s;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            padding: 0 2px;
+        }
+
+        .seat:active { cursor: grabbing; }
+
+        .seat.dragging {
+            opacity: 0.5;
+            transform: scale(0.9);
+            background-color: #ffeb3b;
+        }
+
+        .seat.empty-seat {
+            background-color: #e0e0e0; 
+            color: #757575;
+            font-weight: normal;
+        }
+
+        .empty-slot { visibility: hidden; }
+
+        /* ✨ 인라인 편집용 입력창 스타일 추가 */
+        .seat-input {
+            width: 90%;
+            height: 80%;
+            text-align: center;
+            font-size: 13px;
+            font-weight: bold;
+            border: 2px solid #2196F3;
+            border-radius: 3px;
+            outline: none;
+            box-sizing: border-box;
+            background-color: white;
+        }
+
+        /* 주변 환경 요소 */
+        .window-label {
+            position: absolute;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-weight: bold;
+            font-style: italic;
+            font-size: 16px;
+        }
+
+        .screen-label {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-weight: bold;
+            font-style: italic;
+            font-size: 16px;
+        }
+
+        .instructor-box {
+            position: absolute;
+            bottom: 20px;
+            left: 123px;
+            width: 56px;
+            height: 33px;
+            background-color: #d1e9ff;
+            border: 1.5px solid #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .controls {
+            margin-top: 30px;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            background-color: #4caf50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="guide-text">
+        💡 자리를 <strong>더블 클릭</strong>하면 바로 이름을 수정할 수 있습니다. (엔터 키 입력 또는 바깥 클릭 시 자동 저장)
+    </div>
+
+    <div class="room-container">
+        <div class="window-label">뒤쪽 유리창</div>
+
+        <div class="sections-wrapper">
+            <div class="section section-left" id="left-section"></div>
+            <div class="section section-center" id="center-section"></div>
+            <div class="section section-right" id="right-section"></div>
+        </div>
+        
+        <div class="instructor-box">강사</div>
+        <div class="screen-label">앞쪽 스크린</div>
+    </div>
+
+    <div class="controls">
+        <button onclick="shuffleSeats()">랜덤 셔플</button>
+    </div>
+
+    <script>
+        const totalSeats = 31;
+
+        const studentNames = [
+    "조윤", "조은결", "이춘우", "최준호", "이서우",
+    "황동건", "이상욱", "권태현", "김성호", "김민정",
+    "박지우", "박은빈", "원가희", "신혜진", "한혜경",
+    "진미경", "박상우", "조용민", "김선희", "한은태",
+    "유지산", "김민정", "이종혁", "김유선", "박초롱",
+    "박준하", "심정호", "이태경", "채란", "이민지"
+    // 필요에 따라 계속 추가하세요 (최대 31명)
+];
+
+        let members = Array(totalSeats).fill(""); 
+        
+        for (let i = 0; i < Math.min(studentNames.length, totalSeats); i++) {
+            members[i] = studentNames[i];
+        }
+
+        function renderSeats() {
+            const leftSec = document.getElementById('left-section');
+            const centerSec = document.getElementById('center-section');
+            const rightSec = document.getElementById('right-section');
+
+            leftSec.innerHTML = '';
+            centerSec.innerHTML = '';
+            rightSec.innerHTML = '';
+
+            let currentIdx = 0;
+
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 2; c++) {
+                    if (r === 3 && c === 0) { 
+                        leftSec.appendChild(createSlot("", -1, true)); 
+                    } else {
+                        leftSec.appendChild(createSlot(members[currentIdx], currentIdx));
+                        currentIdx++;
+                    }
+                }
+            }
+
+            for (let r = 0; r < 5; r++) {
+                for (let c = 0; c < 3; c++) {
+                    if (r === 4 && c === 0) { 
+                        centerSec.appendChild(createSlot("", -1, true)); 
+                    } else {
+                        centerSec.appendChild(createSlot(members[currentIdx], currentIdx));
+                        currentIdx++;
+                    }
+                }
+            }
+
+            for (let r = 0; r < 5; r++) {
+                for (let c = 0; c < 2; c++) {
+                    rightSec.appendChild(createSlot(members[currentIdx], currentIdx));
+                    currentIdx++;
+                }
+            }
+        }
+
+        function createSlot(name, index, isLayoutEmpty = false) {
+            const div = document.createElement('div');
+            
+            if (isLayoutEmpty) {
+                div.className = 'empty-slot';
+                return div;
+            }
+
+            div.className = 'seat';
+            div.draggable = true;
+            div.dataset.index = index; 
+
+            if (name) {
+                div.textContent = name;
+            } else {
+                div.textContent = "(공석)";
+                div.classList.add('empty-seat');
+            }
+
+            // ✨ 인라인 편집 기능 (더블 클릭 이벤트)
+            div.addEventListener('dblclick', () => {
+                // 이미 입력창이 떠 있다면 중복 실행 방지
+                if (div.querySelector('input')) return;
+
+                // 수정 중에는 드래그 기능 잠금
+                div.draggable = false;
+                
+                const currentName = members[index] || "";
+                div.textContent = ""; // 기존 텍스트 지우기
+
+                // 입력 태그 생성
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'seat-input';
+                input.value = currentName;
+
+                div.appendChild(input);
+                input.focus();
+                input.select(); // 기존 텍스트 전체 선택 (바로 덮어쓰기 편하도록)
+
+                // 수정 완료 처리 함수
+                const finishEdit = () => {
+                    const newName = input.value.trim();
+                    members[index] = newName;
+                    renderSeats(); // 렌더링하면서 draggable 속성과 UI가 원래대로 복구됨
+                };
+
+                // 엔터 키를 누르면 저장
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        finishEdit();
+                    }
+                });
+
+                // 마우스를 다른 곳에 클릭해서 포커스를 잃으면(blur) 저장
+                input.addEventListener('blur', () => {
+                    finishEdit();
+                });
+            });
+
+            // 기존 드래그 앤 드롭 이벤트
+            div.addEventListener('dragstart', (e) => {
+                e.target.classList.add('dragging');
+                e.dataTransfer.setData('text/plain', index);
+            });
+
+            div.addEventListener('dragend', (e) => {
+                e.target.classList.remove('dragging');
+            });
+
+            div.addEventListener('dragover', (e) => {
+                e.preventDefault(); 
+            });
+
+            div.addEventListener('drop', (e) => {
+                e.preventDefault();
+                
+                const draggedIdx = parseInt(e.dataTransfer.getData('text/plain'));
+                const targetIdx = parseInt(e.currentTarget.dataset.index);
+
+                if (draggedIdx === targetIdx || isNaN(targetIdx) || isNaN(draggedIdx)) return;
+                
+                [members[draggedIdx], members[targetIdx]] = [members[targetIdx], members[draggedIdx]];
+                renderSeats();
+            });
+
+            return div;
+        }
+
+        function shuffleSeats() {
+            for (let i = members.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [members[i], members[j]] = [members[j], members[i]];
+            }
+            renderSeats();
+        }
+
+        renderSeats();
+    </script>
+</body>
+</html>
